@@ -26,6 +26,7 @@ class CfgMods
 		picture = "";
 		action = "";
 		inputs = "KPK/data/inputs.xml";
+		defines[] = {"KPK"};
 		dependencies[] = {"Game", "World", "Mission"};
 
 		class defs
