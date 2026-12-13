@@ -505,6 +505,7 @@ class KPK_Server
 		}
 		KPK_ChatOlderMsg msg = new KPK_ChatOlderMsg();
 		msg.More = found.Count() >= CHAT_OLDER_LINES;
+		msg.RequestId = req.I2;
 		for (int f = found.Count() - 1; f >= 0; f--)
 			msg.Lines.Insert(found[f]);
 		SendRaw(player, KPK_S.CHAT_OLDER, KPK_Json<KPK_ChatOlderMsg>.To(msg));
@@ -1935,7 +1936,7 @@ class KPK_Server
 		if (!player)
 			return null;
 		EntityAI inHands = player.GetHumanInventory().GetEntityInHands();
-		if (KPK_Device.IsBrick(inHands) && !inHands.IsRuined())
+		if (KPK_Device.IsBrick(inHands) && !inHands.IsRuined() && KPK_Device.GetBatteryLevel(inHands) > 0)
 			return inHands;
 		EntityAI best = null;
 		array<EntityAI> items = new array<EntityAI>();
@@ -2376,6 +2377,13 @@ class KPK_Server
 		// the first answer opens the channel: a free one only, a shared one would mix two calls
 		if (room.Channel < 0)
 		{
+			string callerId = room.Members[0];
+			PlayerBase caller = FindOnline(callerId);
+			if (!caller || !caller.IsAlive() || !FindBrick(caller))
+			{
+				LeaveCall(callerId, "Связь не установлена: нет «Вестника» с питанием", "Вызывающий недоступен");
+				return;
+			}
 			room.Channel = FreeChannel();
 			if (room.Channel < 0)
 			{

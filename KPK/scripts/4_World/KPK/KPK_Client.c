@@ -9,6 +9,7 @@ class KPK_Client
 	static bool s_ContactNeedsHands = true;   // server setting, comes with the view
 	static bool s_ChatMore = true;             // older chat lines may exist on the server
 	static bool s_ChatLoading;
+	protected static int s_ChatRequestId;
 	static ref ScriptInvoker s_OnChatOlder = new ScriptInvoker();   // (int added) older lines arrived
 
 	static void RequestOlderChat()
@@ -19,7 +20,21 @@ class KPK_Client
 		if (s_View.Chat.Count() > 0)
 			oldest = s_View.Chat[0].Id;
 		s_ChatLoading = true;
-		SendText(KPK_C.CHAT_OLDER, "", "", oldest);
+		s_ChatRequestId++;
+		GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(ChatRequestTimedOut, 10000);
+		SendText(KPK_C.CHAT_OLDER, "", "", oldest, s_ChatRequestId);
+	}
+
+	protected static void ClearChatRequest()
+	{
+		s_ChatLoading = false;
+		GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).Remove(ChatRequestTimedOut);
+	}
+
+	protected static void ChatRequestTimedOut()
+	{
+		s_ChatLoading = false;
+		s_OnChatOlder.Invoke(0);
 	}
 
 	static ref KPK_Assembler s_Assembler = new KPK_Assembler();
@@ -76,7 +91,15 @@ class KPK_Client
 	static void NotifyClosed()
 	{
 		s_WantOpen = false;
+		ClearChatRequest();
 		Send(KPK_C.CLOSE);
+	}
+
+	static void ResetChatSession()
+	{
+		ClearChatRequest();
+		s_View = null;
+		s_ChatMore = true;
 	}
 
 	static void OnRpc(int action, string json)
@@ -98,21 +121,31 @@ class KPK_Client
 						Print("[KPK] view part " + (off / 3000) + ": " + json.Substring(off, len));
 					}
 					s_WantOpen = false;
+					ClearChatRequest();
 					s_OnDenied.Invoke("ОШИБКА ДАННЫХ: см. script.log");
 					return;
 				}
-				// keep older chat lines loaded by scrolling back (the view brings only the newest)
+				// Keep cached history only when the two windows overlap.
 				bool keptOlder = false;
+				if (s_View && s_View.Inspect != view.Inspect)
+					ClearChatRequest();
 				if (s_View && s_View.Inspect == view.Inspect && view.Chat.Count() > 0)
 				{
 					int firstId = view.Chat[0].Id;
-					for (int oc = s_View.Chat.Count() - 1; oc >= 0; oc--)
+					int overlap = s_View.Chat.Count() - 1;
+					while (overlap >= 0 && s_View.Chat[overlap].Id > firstId)
+						overlap--;
+					if (overlap >= 0 && s_View.Chat[overlap].Id == firstId)
 					{
-						if (s_View.Chat[oc].Id < firstId)
+						for (int oc = overlap - 1; oc >= 0; oc--)
 						{
 							view.Chat.InsertAt(s_View.Chat[oc], 0);
 							keptOlder = true;
 						}
+					}
+					else if (s_View.Chat.Count() > 0)
+					{
+						ClearChatRequest();
 					}
 				}
 				if (!keptOlder)
@@ -189,10 +222,10 @@ class KPK_Client
 			}
 			case KPK_S.CHAT_OLDER:
 			{
-				s_ChatLoading = false;
 				KPK_ChatOlderMsg older = new KPK_ChatOlderMsg();
-				if (!KPK_Json<KPK_ChatOlderMsg>.From(json, older) || !s_View)
+				if (!s_ChatLoading || !s_View || !KPK_Json<KPK_ChatOlderMsg>.From(json, older) || older.RequestId != s_ChatRequestId)
 					return;
+				ClearChatRequest();
 				s_ChatMore = older.More;
 				int added = 0;
 				int keepBefore = 2147483647;
@@ -212,6 +245,7 @@ class KPK_Client
 			case KPK_S.DENIED:
 			{
 				s_WantOpen = false;
+				ClearChatRequest();
 				s_OnDenied.Invoke(json);
 				break;
 			}

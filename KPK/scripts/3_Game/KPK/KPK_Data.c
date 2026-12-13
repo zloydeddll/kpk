@@ -346,6 +346,7 @@ class KPK_ChatOlderMsg
 {
 	ref array<ref KPK_ChatMessage> Lines;   // oldest first
 	bool More;
+	int RequestId;
 
 	void KPK_ChatOlderMsg()
 	{

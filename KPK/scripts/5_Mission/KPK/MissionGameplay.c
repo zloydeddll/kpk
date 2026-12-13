@@ -20,6 +20,7 @@ modded class MissionGameplay
 		KPK_Client.s_OnSound.Remove(KPK_Sound.Play);
 		KPK_Toast.Clear();
 		KPK_Menu.Shutdown();
+		KPK_Client.ResetChatSession();
 		m_KPKLabels = null;
 		super.OnMissionFinish();
 	}
